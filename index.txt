@@ -1,0 +1,858 @@
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Coach's Eye - AI Fitness Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              'navy': { '50': '#f0f4ff', '100': '#e0e8ff', '200': '#c8d6ff', '300': '#a5baff', '400': '#7c97ff', '500': '#5974ff', '600': '#3d52ff', '700': '#2938ff', '800': '#222ec9', '900': '#1f2b9a', '950': '#151a5e' },
+            }
+          }
+        }
+      }
+    </script>
+    <!-- Modern ES Module imports for reliability -->
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@18.3.1",
+          "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+          "recharts": "https://esm.sh/recharts@2.12.7",
+          "@google/genai": "https://esm.sh/@google/genai@0.12.0"
+        }
+      }
+    </script>
+  </head>
+  <body class="bg-navy-950">
+    <div id="root" class="text-white p-4 sm:p-8"></div>
+    <script type="module">
+      const rootElement = document.getElementById('root');
+      
+      // Global error handler to prevent blank screens.
+      window.onerror = function(message, source, lineno, colno, error) {
+        if (rootElement) {
+            rootElement.innerHTML = `
+                <div class="bg-red-900 border border-red-700 p-6 rounded-lg max-w-4xl mx-auto">
+                    <h1 class="text-2xl font-bold mb-4">An Unexpected Error Occurred</h1>
+                    <p class="mb-2">The application could not start. Please copy this entire message and send it for assistance.</p>
+                    <pre class="bg-red-950 p-4 rounded text-sm whitespace-pre-wrap break-all"><strong>Error:</strong> ${message}\n<strong>Stack:</strong> ${error?.stack || 'Not available'}</pre>
+                </div>
+            `;
+        }
+        return true; 
+      };
+
+      try {
+        const React = await import('react');
+        const ReactDOM = await import('react-dom/client');
+        const Recharts = await import('recharts');
+        const { GoogleGenAI, Type } = await import('@google/genai');
+
+        const e = React.createElement;
+        const { useState, useCallback, useEffect, useRef } = React;
+        const { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } = Recharts;
+        
+        const ClientGoal = {
+            FAT_LOSS: 'Fat Loss',
+            MUSCLE_GAIN: 'Muscle Gain',
+            REVERSE_DIET: 'Reverse Diet',
+            MAINTENANCE: 'Maintenance',
+        };
+      
+        const Icon = ({ name, className = 'w-6 h-6' }) => {
+            const icons = {
+                logo: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M2.036 12.322a1.012 1.012 0 010-.639l4.418-2.209a1.012 1.012 0 011.087 0l4.418 2.209a1.012 1.012 0 010 .639l-4.418 2.209a1.012 1.012 0 01-1.087 0l-4.418-2.209z' }), e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M12 17.25V6.75' })),
+                users: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m-7.5-2.969A3 3 0 0010.5 3.5m-5.25 11.622a3 3 0 01-4.134-1.589l1.25-1.875a3 3 0 014.134 1.59z' }), e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m-7.5-2.969a3 3 0 0010.5 0m-5.25 11.622a3 3 0 01-4.134-1.589l1.25-1.875a3 3 0 014.134 1.59z' })),
+                plus: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M12 4.5v15m7.5-7.5h-15' })),
+                download: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3' })),
+                upload: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5' })),
+                edit: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10' })),
+                trash: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12.548 0A48.108 48.108 0 016.25 5.392m7.5 0a48.667 48.667 0 00-7.5 0' })),
+                lightbulb: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.311a6.01 6.01 0 00-3.75 0M3.75 12h16.5c.621 0 1.125-.504 1.125-1.125V6.375c0-.621-.504-1.125-1.125-1.125H3.75c-.621 0-1.125.504-1.125 1.125v4.5c0 .621.504 1.125 1.125 1.125z' })),
+                message: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12a9 9 0 11-18 0 9 9 0 0118 0z' })),
+                clipboardList: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' })),
+                calendarOff: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0h18M3 11.25h18m-3.375-3.375L15 6.75m0 0L13.875 5.625m2.25 2.25L15 8.25m0-1.5L16.125 5.625m-5.25 5.25L9 9.75m0 0L7.875 8.625m2.25 2.25L9 11.25m0-1.5l1.125-1.125' })),
+                lightningBolt: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z' })),
+                repeat: e('svg', { className, fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', strokeWidth: 1.5 }, e('path', { strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 00-3.7-3.7 48.678 48.678 0 00-7.324 0 4.006 4.006 0 00-3.7 3.7c-.092 1.21-.138 2.43-.138 3.662v.514a48.678 48.678 0 007.324 0v-.514zM19.5 12a48.678 48.678 0 01-7.324 0m7.324 0a48.678 48.678 0 00-7.324 0m7.324 0v.514a4.006 4.006 0 01-3.7 3.7 48.678 48.678 0 01-7.324 0 4.006 4.006 0 01-3.7-3.7v-.514m14.652 0a48.678 48.678 0 00-7.324 0' }))
+            };
+            return icons[name] || null;
+        };
+
+        const Card = ({ children, className = '' }) => e('div', { className: `bg-navy-900 border border-navy-800 rounded-lg shadow-lg ${className}` }, children);
+        
+        const Button = ({ children, onClick, variant = 'primary', disabled = false, className = '', size = 'md' }) => {
+            const baseStyles = 'font-bold rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-navy-950 transition-all duration-200 ease-in-out inline-flex items-center justify-center gap-2';
+            const sizeStyles = { sm: 'py-1.5 px-3 text-sm', md: 'py-2 px-4' };
+            const variantStyles = {
+                primary: 'bg-navy-600 hover:bg-navy-500 text-white focus:ring-navy-500',
+                secondary: 'bg-navy-800 hover:bg-navy-700 text-navy-200 focus:ring-navy-600 border border-navy-700',
+                danger: 'bg-red-600 hover:bg-red-500 text-white focus:ring-red-500',
+            };
+            const disabledStyles = 'opacity-50 cursor-not-allowed';
+            return e('button', {
+                onClick,
+                disabled,
+                className: `${baseStyles} ${sizeStyles[size]} ${variantStyles[variant]} ${disabled ? disabledStyles : ''} ${className}`,
+            }, children);
+        };
+        
+        const Input = ({ label, value, onChange, type = 'text', placeholder = '' }) => e('div', { className: 'w-full' },
+            e('label', { className: 'block text-sm font-medium text-navy-300 mb-1' }, label),
+            e('input', {
+                type,
+                value,
+                onChange,
+                placeholder,
+                className: 'w-full bg-navy-950 border border-navy-700 rounded-md py-2 px-3 text-white focus:ring-2 focus:ring-navy-500 focus:border-navy-500 transition',
+            })
+        );
+        
+        const Select = ({ label, value, onChange, options }) => e('div', { className: 'w-full' },
+            e('label', { className: 'block text-sm font-medium text-navy-300 mb-1' }, label),
+            e('select', {
+                value,
+                onChange,
+                className: 'w-full bg-navy-950 border border-navy-700 rounded-md py-2 px-3 text-white focus:ring-2 focus:ring-navy-500 focus:border-navy-500 transition',
+            }, ...options.map(opt => e('option', { key: opt.value, value: opt.value }, opt.label)))
+        );
+        
+        const Modal = ({ isOpen, onClose, title, children }) => {
+            if (!isOpen) return null;
+            return e('div', {
+                className: 'fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4',
+                onClick: onClose
+            }, e('div', {
+                className: 'bg-navy-900 border border-navy-800 rounded-lg shadow-xl w-full max-w-md p-6 animate-fade-in',
+                onClick: e => e.stopPropagation()
+            },
+                e('div', { className: 'flex justify-between items-center mb-4' },
+                    e('h2', { className: 'text-xl font-bold text-white' }, title),
+                    e('button', { onClick: onClose, className: 'text-navy-400 hover:text-white' }, '×')
+                ),
+                children
+            ));
+        };
+        
+        const ApiKeyEntry = ({ onApiKeySubmit }) => {
+            const [apiKey, setApiKey] = useState('');
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (apiKey.trim()) {
+                    onApiKeySubmit(apiKey.trim());
+                }
+            };
+
+            return e('div', { className: 'min-h-screen flex items-center justify-center' },
+                e(Card, { className: 'p-8 max-w-lg w-full' },
+                    e('div', { className: 'text-center mb-6' },
+                        e(Icon, { name: 'logo', className: 'w-16 h-16 mx-auto text-navy-500' }),
+                        e('h1', { className: 'text-3xl font-bold text-white mt-4' }, "Welcome to Coach's Eye"),
+                        e('p', { className: 'text-navy-300 mt-2' }, "To get started, please enter your Gemini API key. Your key will be saved securely in your browser for future use.")
+                    ),
+                    e('form', { onSubmit: handleSubmit, className: 'space-y-4' },
+                        e(Input, {
+                            label: 'Gemini API Key',
+                            type: 'password',
+                            value: apiKey,
+                            onChange: e => setApiKey(e.target.value),
+                            placeholder: 'Enter your API key'
+                        }),
+                        e(Button, { type: 'submit', className: 'w-full' }, "Save and Continue"),
+                        e('p', { className: 'text-xs text-navy-400 text-center pt-2' },
+                            "You can get a Gemini API key from ",
+                            e('a', { href: 'https://aistudio.google.com/app/apikey', target: '_blank', rel: 'noopener noreferrer', className: 'text-navy-300 hover:underline' }, "Google AI Studio"),
+                            "."
+                        )
+                    )
+                )
+            );
+        };
+        
+        const TrendChart = ({ data }) => e(ResponsiveContainer, { width: '100%', height: 300 },
+            e(LineChart, { data, margin: { top: 5, right: 20, left: -10, bottom: 5 } },
+                e(CartesianGrid, { strokeDasharray: '3 3', stroke: 'rgba(255, 255, 255, 0.1)' }),
+                e(XAxis, { dataKey: 'week', stroke: '#a5baff', tick: { fill: '#a5baff' } }),
+                e(YAxis, { yAxisId: 'left', stroke: '#7c97ff', tick: { fill: '#7c97ff' } }),
+                e(YAxis, { yAxisId: 'right', orientation: 'right', stroke: '#ff7c7c', tick: { fill: '#ff7c7c' } }),
+                e(Tooltip, {
+                    contentStyle: {
+                        backgroundColor: '#151a5e',
+                        border: '1px solid #1f2b9a',
+                        borderRadius: '0.5rem',
+                    },
+                    labelStyle: { color: '#e0e8ff' },
+                }),
+                e(Legend, { wrapperStyle: { color: '#e0e8ff' } }),
+                e(Line, { yAxisId: 'left', type: 'monotone', dataKey: 'weight', stroke: '#7c97ff', strokeWidth: 2, name: 'Weight (kg)', connectNulls: true }),
+                e(Line, { yAxisId: 'right', type: 'monotone', dataKey: 'calories', stroke: '#ff7c7c', strokeWidth: 2, name: 'Calories (kcal)', connectNulls: true })
+            )
+        );
+
+        const GeminiAnalysis = ({ client, apiKey, onAnalysisComplete, onRefineAnalysis, analysisResult, isGenerating, isRefining }) => {
+            const [conversationLog, setConversationLog] = useState('');
+            const [coachingInsights, setCoachingInsights] = useState(null);
+            const [isGettingInsights, setIsGettingInsights] = useState(false);
+            const [contextForRefinement, setContextForRefinement] = useState('');
+
+            const handleGetInsights = async () => {
+                if (!conversationLog.trim()) return;
+                setIsGettingInsights(true);
+                setCoachingInsights(null);
+                try {
+                    const insights = await getCoachingInsights(apiKey, client, conversationLog);
+                    setCoachingInsights(insights);
+                } catch (error) {
+                    console.error("Error getting coaching insights:", error);
+                    alert("Failed to get coaching insights. Please check the console for details.");
+                } finally {
+                    setIsGettingInsights(false);
+                }
+            };
+
+            return e('div', { className: 'space-y-6' },
+                e(Card, { className: 'p-6' },
+                    e('h3', { className: 'text-xl font-bold text-white mb-4' }, "AI Coaching Assistant"),
+                    e(Button, { onClick: onAnalysisComplete, disabled: isGenerating },
+                        isGenerating ? 'Analyzing...' : 'Analyze Progress & Get Plan'
+                    ),
+                    analysisResult && e('div', { className: 'mt-4 space-y-4' },
+                        e('div', {},
+                            e('h4', { className: 'font-bold text-lg text-navy-300 mb-2' }, "AI-Prescribed Targets for Next Week"),
+                            analysisResult.nextWeekTargets ?
+                                e('p', { className: 'text-white' }, `Calories: ${analysisResult.nextWeekTargets.calories} kcal, Protein: ${analysisResult.nextWeekTargets.protein} g`) :
+                                e('p', { className: 'text-navy-400' }, "No specific targets generated.")
+                        ),
+                        e('div', {},
+                            e('h4', { className: 'font-bold text-lg text-navy-300 mb-2' }, "Weekly Summary for Client"),
+                            e('p', { className: 'text-white whitespace-pre-wrap' }, analysisResult.summary)
+                        ),
+                        e('div', {},
+                            e('h4', { className: 'font-bold text-lg text-navy-300 mb-2' }, "Coach's Private Notes"),
+                            e('p', { className: 'text-white whitespace-pre-wrap' }, analysisResult.recommendations)
+                        ),
+                         e('div', { className: 'pt-4 border-t border-navy-800' },
+                            e('h4', { className: 'font-bold text-lg text-navy-300 mb-2' }, "Refine with Context"),
+                             e('textarea', {
+                                value: contextForRefinement,
+                                onChange: (e) => setContextForRefinement(e.target.value),
+                                placeholder: "e.g., Client was on vacation, had a high-stress week, hit a new PR...",
+                                className: 'w-full bg-navy-950 border border-navy-700 rounded-md py-2 px-3 text-white h-24',
+                            }),
+                            e(Button, { 
+                                onClick: () => onRefineAnalysis(contextForRefinement), 
+                                disabled: isRefining || !contextForRefinement.trim(),
+                                className: 'mt-2'
+                            }, isRefining ? 'Refining...' : 'Refine Analysis')
+                        )
+                    )
+                ),
+                e(Card, { className: 'p-6' },
+                    e('h3', { className: 'text-xl font-bold text-white mb-2' }, "Deeper Coaching Insights"),
+                    e('p', { className: 'text-sm text-navy-400 mb-4' }, "Paste your weekly conversation log with the client to get strategic advice."),
+                    e('textarea', {
+                        value: conversationLog,
+                        onChange: (e) => setConversationLog(e.target.value),
+                        placeholder: "Paste the entire conversation here...",
+                        className: 'w-full bg-navy-950 border border-navy-700 rounded-md py-2 px-3 text-white h-40',
+                    }),
+                    e(Button, { onClick: handleGetInsights, disabled: isGettingInsights || !conversationLog.trim(), className: 'mt-2' },
+                        isGettingInsights ? 'Getting Insights...' : 'Get Interaction Feedback'
+                    ),
+                    coachingInsights && e('div', { className: 'mt-4 space-y-4' },
+                        e('div', {},
+                            e('h4', { className: 'font-bold text-lg text-navy-300 mb-2' }, "Client Sentiment"),
+                            e('p', { className: 'text-white' }, coachingInsights.sentiment)
+                        ),
+                        e('div', {},
+                            e('h4', { className: 'font-bold text-lg text-navy-300 mb-2' }, "Interaction Frequency"),
+                            e('p', { className: 'text-white' }, coachingInsights.frequencyRecommendation)
+                        ),
+                        e('div', {},
+                            e('h4', { className: 'font-bold text-lg text-navy-300 mb-2' }, "Strategic Advice"),
+                            e('p', { className: 'text-white whitespace-pre-wrap' }, coachingInsights.strategicAdvice)
+                        )
+                    )
+                )
+            );
+        };
+        
+        const DataInputForm = ({ client, onAddData, onLogMissedCheckin }) => {
+            const [checkinType, setCheckinType] = useState('quick');
+            const [formData, setFormData] = useState({
+                weight: '', calories: '', protein: '', steps: '', sleep: '',
+                energy: '3', hunger: '3', stress: '3', performance: '3'
+            });
+
+            const handleChange = e => {
+                const { name, value } = e.target;
+                setFormData(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleSubmit = e => {
+                e.preventDefault();
+                const newWeek = client.weeklyData.length + 1;
+                const dataToSubmit = {
+                    week: newWeek,
+                    weight: formData.weight ? parseFloat(formData.weight) : null,
+                    calories: formData.calories ? parseInt(formData.calories) : null,
+                    protein: formData.protein ? parseInt(formData.protein) : null,
+                    steps: checkinType === 'full' && formData.steps ? parseInt(formData.steps) : null,
+                    sleep: checkinType === 'full' && formData.sleep ? parseFloat(formData.sleep) : null,
+                    energy: checkinType === 'full' ? parseInt(formData.energy) : null,
+                    hunger: checkinType === 'full' ? parseInt(formData.hunger) : null,
+                    stress: checkinType === 'full' ? parseInt(formData.stress) : null,
+                    performance: checkinType === 'full' ? parseInt(formData.performance) : null,
+                };
+                onAddData(dataToSubmit);
+                setFormData({
+                    weight: '', calories: '', protein: '', steps: '', sleep: '',
+                    energy: '3', hunger: '3', stress: '3', performance: '3'
+                });
+            };
+
+            return e(Card, { className: 'p-6' },
+                e('form', { onSubmit: handleSubmit },
+                    e('h3', { className: 'text-xl font-bold text-white mb-4' }, `New Check-in: Week ${client.weeklyData.length + 1}`),
+                    e('div', { className: 'flex gap-4 mb-4' },
+                        e(Button, { type: 'button', onClick: () => setCheckinType('quick'), variant: checkinType === 'quick' ? 'primary' : 'secondary' }, e(Icon, {name: 'lightningBolt'}), "Quick Check-in"),
+                        e(Button, { type: 'button', onClick: () => setCheckinType('full'), variant: checkinType === 'full' ? 'primary' : 'secondary' }, e(Icon, {name: 'clipboardList'}), "Full Check-in")
+                    ),
+                    e('div', { className: 'grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4' },
+                        e(Input, { label: 'Avg Weight (kg)', name: 'weight', value: formData.weight, onChange: handleChange, type: 'number', required: true }),
+                        e(Input, { label: 'Avg Calories (kcal)', name: 'calories', value: formData.calories, onChange: handleChange, type: 'number', required: true }),
+                        e(Input, { label: 'Avg Protein (g)', name: 'protein', value: formData.protein, onChange: handleChange, type: 'number', required: true })
+                    ),
+                    checkinType === 'full' && e('div', { className: 'grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4 animate-fade-in' },
+                        e(Input, { label: 'Avg Daily Steps', name: 'steps', value: formData.steps, onChange: handleChange, type: 'number' }),
+                        e(Input, { label: 'Avg Sleep (hours)', name: 'sleep', value: formData.sleep, onChange: handleChange, type: 'number' })
+                    ),
+                    checkinType === 'full' && e('div', { className: 'grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4 animate-fade-in' },
+                        e('div', {}, e('label', {className: 'block text-sm font-medium text-navy-300 mb-1'}, 'Energy (1-5)'), e('input', {type:'range', min:1, max:5, name:'energy', value:formData.energy, onChange:handleChange, className:'w-full'})),
+                        e('div', {}, e('label', {className: 'block text-sm font-medium text-navy-300 mb-1'}, 'Hunger (1-5)'), e('input', {type:'range', min:1, max:5, name:'hunger', value:formData.hunger, onChange:handleChange, className:'w-full'})),
+                        e('div', {}, e('label', {className: 'block text-sm font-medium text-navy-300 mb-1'}, 'Stress (1-5)'), e('input', {type:'range', min:1, max:5, name:'stress', value:formData.stress, onChange:handleChange, className:'w-full'})),
+                        e('div', {}, e('label', {className: 'block text-sm font-medium text-navy-300 mb-1'}, 'Performance (1-5)'), e('input', {type:'range', min:1, max:5, name:'performance', value:formData.performance, onChange:handleChange, className:'w-full'})),
+                    ),
+                    e('div', { className: 'flex gap-4' },
+                        e(Button, { type: 'submit' }, 'Add Check-in Data'),
+                        e(Button, { type: 'button', variant: 'secondary', onClick: onLogMissedCheckin }, e(Icon, {name: 'calendarOff'}), 'Log Missed Check-in')
+                    )
+                )
+            );
+        };
+        
+        const ClientDashboard = ({ client, onUpdateClient, onDeleteClient, onAddWeeklyData, onLogMissedCheckin, apiKey }) => {
+            const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+            const [isNewProgramModalOpen, setIsNewProgramModalOpen] = useState(false);
+            const [editedClient, setEditedClient] = useState(client);
+            const [newProgram, setNewProgram] = useState({ startDate: new Date().toISOString().split('T')[0], duration: 8 });
+             const [analysisResult, setAnalysisResult] = useState(null);
+            const [isGenerating, setIsGenerating] = useState(false);
+            const [isRefining, setIsRefining] = useState(false);
+
+            useEffect(() => {
+                setEditedClient(client);
+                setAnalysisResult(null); 
+            }, [client]);
+
+            const handleAnalyze = async () => {
+                setIsGenerating(true);
+                setAnalysisResult(null);
+                try {
+                    const result = await getAnalysisAndRecommendations(apiKey, client);
+                    setAnalysisResult(result);
+                } catch(error) {
+                    console.error("Error getting analysis:", error);
+                    alert("Failed to get analysis. Please check console for details.");
+                } finally {
+                    setIsGenerating(false);
+                }
+            };
+            
+            const handleRefineAnalysis = async (context) => {
+                if (!analysisResult) return;
+                setIsRefining(true);
+                 try {
+                    const result = await refineAnalysisAndRecommendations(apiKey, client, analysisResult, context);
+                    setAnalysisResult(result);
+                } catch(error) {
+                    console.error("Error refining analysis:", error);
+                    alert("Failed to refine analysis. Please check console for details.");
+                } finally {
+                    setIsRefining(false);
+                }
+            }
+
+
+            const handleUpdate = () => {
+                onUpdateClient(editedClient);
+                setIsEditModalOpen(false);
+            };
+            
+            const handleDelete = () => {
+                if(window.confirm(`Are you sure you want to delete ${client.name}? This action cannot be undone.`)) {
+                    onDeleteClient(client.id);
+                    setIsEditModalOpen(false);
+                }
+            };
+            
+            const handleStartNewProgram = () => {
+                const updatedClient = {
+                    ...client,
+                    programStartDate: newProgram.startDate,
+                    programDuration: parseInt(newProgram.duration, 10),
+                };
+                onUpdateClient(updatedClient);
+                setIsNewProgramModalOpen(false);
+            };
+
+            const ProgramStatus = () => {
+                if (!client.programStartDate || !client.programDuration) {
+                    return e(Card, { className: 'p-4' }, e('p', { className: 'text-navy-300' }, "No program details set."));
+                }
+                const startDate = new Date(client.programStartDate);
+                const today = new Date();
+                const weeksElapsed = Math.floor((today - startDate) / (1000 * 60 * 60 * 24 * 7));
+                const currentWeek = Math.max(1, weeksElapsed + 1);
+                const isComplete = currentWeek > client.programDuration;
+                const progress = isComplete ? 100 : (currentWeek / client.programDuration) * 100;
+                
+                let color = 'bg-navy-500';
+                if (client.programDuration - currentWeek < 2) color = 'bg-yellow-500';
+                if (isComplete) color = 'bg-green-500';
+                
+                return e(Card, { className: 'p-4' },
+                    e('div', { className: 'flex justify-between items-center mb-2' },
+                        e('h4', { className: 'font-bold' }, "Program Status"),
+                        e('span', {className: 'text-sm text-navy-400'}, `${client.programDuration} Week Program`)
+                    ),
+                    isComplete ? e('div', {},
+                        e('p', {className: 'text-green-400 font-bold mb-2'}, "Program Complete!"),
+                        e(Button, {size: 'sm', onClick: () => setIsNewProgramModalOpen(true)}, "Start New Program")
+                    ) :
+                    e('div', {},
+                        e('p', { className: 'text-navy-300 mb-2' }, `Week ${currentWeek} of ${client.programDuration}`),
+                        e('div', {className: 'w-full bg-navy-800 rounded-full h-2.5'}, 
+                            e('div', {className: `h-2.5 rounded-full ${color}`, style: {width: `${progress}%`}})
+                        )
+                    )
+                );
+            };
+
+            return e('div', { className: 'space-y-6' },
+                e('div', { className: 'flex justify-between items-start' },
+                    e('div', {},
+                        e('h2', { className: 'text-3xl font-bold text-white' }, client.name),
+                        e('p', { className: 'text-navy-300' }, 
+                            `${client.goal} | Age: ${client.age || 'N/A'} | Gender: ${client.gender || 'N/A'} | Height: ${client.height ? `${client.height}cm` : 'N/A'}`
+                        )
+                    ),
+                    e(Button, { onClick: () => setIsEditModalOpen(true), variant: 'secondary' }, e(Icon, {name: 'edit', className: 'w-5 h-5'}), 'Edit Client')
+                ),
+                e(ProgramStatus),
+                e(Card, { className: 'p-6' },
+                    e('h3', { className: 'text-xl font-bold text-white mb-4' }, "Progress Trends"),
+                    e(TrendChart, { data: client.weeklyData })
+                ),
+                e(DataInputForm, { client, onAddData: onAddWeeklyData, onLogMissedCheckin }),
+                e(GeminiAnalysis, { client, apiKey, onAnalysisComplete: handleAnalyze, onRefineAnalysis: handleRefineAnalysis, analysisResult, isGenerating, isRefining }),
+                e(Modal, { isOpen: isEditModalOpen, onClose: () => setIsEditModalOpen(false), title: 'Edit Client' },
+                    e('div', { className: 'space-y-4' },
+                        e(Input, { label: 'Name', value: editedClient.name, onChange: e => setEditedClient({ ...editedClient, name: e.target.value }) }),
+                        e(Select, { label: 'Goal', value: editedClient.goal, onChange: e => setEditedClient({ ...editedClient, goal: e.target.value }), options: Object.values(ClientGoal).map(g => ({ value: g, label: g })) }),
+                        e(Input, { label: 'Age', type: 'number', value: editedClient.age, onChange: e => setEditedClient({ ...editedClient, age: e.target.value }) }),
+                        e(Input, { label: 'Gender', value: editedClient.gender, onChange: e => setEditedClient({ ...editedClient, gender: e.target.value }) }),
+                        e(Input, { label: 'Height (cm)', type: 'number', value: editedClient.height, onChange: e => setEditedClient({ ...editedClient, height: e.target.value }) }),
+                        e('div', {className: 'flex justify-between items-center pt-4'},
+                            e(Button, {onClick: handleDelete, variant: 'danger'}, e(Icon, {name:'trash'}), 'Delete'),
+                            e(Button, { onClick: handleUpdate }, 'Save Changes')
+                        )
+                    )
+                ),
+                e(Modal, {isOpen: isNewProgramModalOpen, onClose: () => setIsNewProgramModalOpen(false), title: 'Start New Program'},
+                    e('div', {className: 'space-y-4'},
+                        e(Input, {label: 'Start Date', type: 'date', value: newProgram.startDate, onChange: e => setNewProgram({...newProgram, startDate: e.target.value})}),
+                        e(Input, {label: 'Duration (weeks)', type: 'number', value: newProgram.duration, onChange: e => setNewProgram({...newProgram, duration: e.target.value})}),
+                        e(Button, {onClick: handleStartNewProgram, className: 'mt-2'}, 'Start Program')
+                    )
+                )
+            );
+        };
+        
+        const ClientList = ({ clients, selectedClientId, onSelectClient, onAddClient, onImportData, onExportData }) => {
+            const [isModalOpen, setIsModalOpen] = useState(false);
+            const [newClient, setNewClient] = useState({
+                name: '', goal: ClientGoal.FAT_LOSS, programStartDate: new Date().toISOString().split('T')[0], programDuration: 8,
+                age: '', gender: '', height: '', startingWeight: '', startingCalories: '', startingProtein: ''
+            });
+
+            const handleChange = e => {
+                const { name, value } = e.target;
+                setNewClient(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleSubmit = () => {
+                onAddClient(newClient);
+                setIsModalOpen(false);
+                setNewClient({
+                    name: '', goal: ClientGoal.FAT_LOSS, programStartDate: new Date().toISOString().split('T')[0], programDuration: 8,
+                    age: '', gender: '', height: '', startingWeight: '', startingCalories: '', startingProtein: ''
+                });
+            };
+
+            return e('div', { className: 'bg-navy-900 border-r border-navy-800 p-4 flex flex-col h-full' },
+                e('div', { className: 'flex items-center gap-3 mb-6' },
+                    e(Icon, { name: 'logo', className: 'w-10 h-10 text-navy-500' }),
+                    e('h1', { className: 'text-2xl font-bold text-white' }, "Coach's Eye")
+                ),
+                e('div', { className: 'flex items-center gap-2 mb-4' },
+                    e(Icon, { name: 'users', className: 'w-6 h-6 text-navy-400' }),
+                    e('h2', { className: 'text-lg font-semibold text-navy-300' }, "Clients")
+                ),
+                e('div', { className: 'flex-grow overflow-y-auto' },
+                    clients.map(client => e('div', {
+                        key: client.id,
+                        onClick: () => onSelectClient(client.id),
+                        className: `p-3 rounded-md cursor-pointer mb-2 transition-colors ${selectedClientId === client.id ? 'bg-navy-600' : 'hover:bg-navy-800'}`,
+                    }, e('p', { className: 'font-semibold' }, client.name)))
+                ),
+                 e('div', { className: 'mt-auto pt-4 border-t border-navy-800 space-y-2' },
+                    e(Button, { onClick: () => setIsModalOpen(true), className: 'w-full' }, e(Icon, {name: 'plus'}), 'Add New Client'),
+                    e('div', {className: 'grid grid-cols-2 gap-2'},
+                        e(Button, { onClick: onImportData, variant: 'secondary' }, e(Icon, {name: 'upload'}), 'Import'),
+                        e(Button, { onClick: onExportData, variant: 'secondary' }, e(Icon, {name: 'download'}), 'Export')
+                    )
+                ),
+                e(Modal, { isOpen: isModalOpen, onClose: () => setIsModalOpen(false), title: 'Add New Client' },
+                    e('div', { className: 'space-y-4' },
+                        e(Input, { label: 'Name', name: 'name', value: newClient.name, onChange: handleChange }),
+                        e(Select, { label: 'Goal', name: 'goal', value: newClient.goal, onChange: handleChange, options: Object.values(ClientGoal).map(g => ({ value: g, label: g })) }),
+                        e('div', {className: 'grid grid-cols-3 gap-2'},
+                            e(Input, { label: 'Age', name: 'age', type: 'number', value: newClient.age, onChange: handleChange }),
+                            e(Input, { label: 'Gender', name: 'gender', value: newClient.gender, onChange: handleChange }),
+                            e(Input, { label: 'Height (cm)', name: 'height', type: 'number', value: newClient.height, onChange: handleChange }),
+                        ),
+                        e('hr', {className: 'border-navy-700'}),
+                        e('p', {className: 'text-sm text-navy-300'}, "Week 1 Check-in Data"),
+                        e('div', {className: 'grid grid-cols-3 gap-2'},
+                            e(Input, { label: 'Weight (kg)', name: 'startingWeight', type: 'number', value: newClient.startingWeight, onChange: handleChange }),
+                            e(Input, { label: 'Calories', name: 'startingCalories', type: 'number', value: newClient.startingCalories, onChange: handleChange }),
+                            e(Input, { label: 'Protein (g)', name: 'startingProtein', type: 'number', value: newClient.startingProtein, onChange: handleChange }),
+                        ),
+                        e('hr', {className: 'border-navy-700'}),
+                         e(Input, { label: 'Program Start Date', name: 'programStartDate', type: 'date', value: newClient.programStartDate, onChange: handleChange }),
+                        e(Input, { label: 'Program Duration (weeks)', name: 'programDuration', type: 'number', value: newClient.programDuration, onChange: handleChange }),
+                        e(Button, { onClick: handleSubmit, className: 'w-full' }, 'Add Client')
+                    )
+                )
+            );
+        };
+        
+        // --- Gemini API Service ---
+        const getAnalysisAndRecommendations = async (apiKey, client) => {
+            const ai = new GoogleGenAI({ apiKey });
+            const model = "gemini-2.5-flash";
+            const prompt = `You are an expert fitness and nutrition coach. Analyze the following client data.
+            Client Biometrics:
+            - Goal: ${client.goal}
+            - Age: ${client.age || 'N/A'}
+            - Gender: ${client.gender || 'N/A'}
+            - Height: ${client.height ? `${client.height}cm` : 'N/A'}
+            - Program: Week ${Math.floor((new Date() - new Date(client.programStartDate)) / (1000 * 60 * 60 * 24 * 7)) + 1} of ${client.programDuration}
+
+            Weekly Data (Weight in kg, Calories in kcal, Protein in g):
+            ${client.weeklyData.map(d => ` - Week ${d.week}: Weight: ${d.weight ?? 'N/A'}, Cals: ${d.calories ?? 'N/A'}, Protein: ${d.protein ?? 'N/A'}, Steps: ${d.steps ?? 'N/A'}, Sleep: ${d.sleep ?? 'N/A'}, Stress: ${d.stress ?? 'N/A'}`).join('\n')}
+
+            Based on the data and the client's goal of "${client.goal}", provide a response in JSON format.
+            1.  "summary": A concise, motivational summary for the client about their week.
+            2.  "recommendations": Private notes for the coach, detailing your analysis, identifying trends (stalls, rapid loss/gain), and recommending specific, actionable next steps (e.g., "Decrease calories to 2000", "Increase cardio by 1 session", "Suggest a refeed day"). Be direct.
+            3. "nextWeekTargets": Prescribe specific numerical targets for next week.
+            `;
+            const schema = {
+                type: Type.OBJECT,
+                properties: {
+                    summary: { type: Type.STRING },
+                    recommendations: { type: Type.STRING },
+                    nextWeekTargets: {
+                        type: Type.OBJECT,
+                        properties: {
+                            calories: { type: Type.NUMBER },
+                            protein: { type: Type.NUMBER },
+                        }
+                    }
+                }
+            };
+
+            const response = await ai.models.generateContent({
+                model,
+                contents: prompt,
+                config: { responseMimeType: "application/json", responseSchema: schema },
+            });
+            return JSON.parse(response.text);
+        };
+
+        const refineAnalysisAndRecommendations = async (apiKey, client, previousAnalysis, coachContext) => {
+            const ai = new GoogleGenAI({ apiKey });
+            const model = "gemini-2.5-flash";
+            const prompt = `You are an expert fitness and nutrition coach. You previously provided an analysis. Now, refine it with new context from the coach.
+            
+            Client Biometrics:
+            - Goal: ${client.goal}
+            - Age: ${client.age || 'N/A'}
+            - Gender: ${client.gender || 'N/A'}
+            - Height: ${client.height ? `${client.height}cm` : 'N/A'}
+            - Program: Week ${Math.floor((new Date() - new Date(client.programStartDate)) / (1000 * 60 * 60 * 24 * 7)) + 1} of ${client.programDuration}
+            
+            Weekly Data:
+            ${client.weeklyData.map(d => ` - Week ${d.week}: Weight: ${d.weight ?? 'N/A'}, Cals: ${d.calories ?? 'N/A'}`).join('\n')}
+
+            Previous AI Analysis:
+            - Summary: ${previousAnalysis.summary}
+            - Recommendations: ${previousAnalysis.recommendations}
+            - Targets: Cals: ${previousAnalysis.nextWeekTargets.calories}, Protein: ${previousAnalysis.nextWeekTargets.protein}
+
+            *** NEW CONTEXT FROM COACH ***
+            "${coachContext}"
+            
+            Based on this NEW context, please re-evaluate and provide an UPDATED response in JSON format. The new context is the most important factor.
+            1.  "summary": An updated, concise summary for the client.
+            2.  "recommendations": Updated private notes and recommendations for the coach.
+            3. "nextWeekTargets": Updated prescribed targets.
+            `;
+             const schema = {
+                type: Type.OBJECT,
+                properties: {
+                    summary: { type: Type.STRING },
+                    recommendations: { type: Type.STRING },
+                    nextWeekTargets: {
+                        type: Type.OBJECT,
+                        properties: {
+                            calories: { type: Type.NUMBER },
+                            protein: { type: Type.NUMBER },
+                        }
+                    }
+                }
+            };
+            const response = await ai.models.generateContent({
+                model,
+                contents: prompt,
+                config: { responseMimeType: "application/json", responseSchema: schema },
+            });
+            return JSON.parse(response.text);
+        };
+
+        const getCoachingInsights = async (apiKey, client, conversationLog) => {
+            const ai = new GoogleGenAI({ apiKey });
+            const model = "gemini-2.5-flash";
+            const prompt = `You are a master coach, an expert in communication and client psychology. Analyze the provided conversation log in the context of the client's data and adherence patterns.
+            
+            Client Goal: ${client.goal}
+            Adherence: The client has ${client.weeklyData.filter(d => d.weight === null).length} missed check-ins out of ${client.weeklyData.length} weeks.
+
+            Conversation Log:
+            ---
+            ${conversationLog}
+            ---
+
+            Provide a response in JSON format.
+            1.  "sentiment": A one-sentence summary of the client's current sentiment (e.g., "Confident and engaged", "Struggling but trying", "Brief and potentially disengaged").
+            2.  "frequencyRecommendation": A specific recommendation for how often the coach should interact with them next week and why (e.g., "Maintain 3 check-ins to provide support", "Decrease to 1-2 check-ins as the client is autonomous").
+            3.  "strategicAdvice": Actionable advice on how the coach can improve their communication. If engagement is low, provide specific strategies to re-engage the client.
+            `;
+            const schema = {
+                type: Type.OBJECT,
+                properties: {
+                    sentiment: { type: Type.STRING },
+                    frequencyRecommendation: { type: Type.STRING },
+                    strategicAdvice: { type: Type.STRING },
+                }
+            };
+            const response = await ai.models.generateContent({
+                model,
+                contents: prompt,
+                config: { responseMimeType: "application/json", responseSchema: schema },
+            });
+            return JSON.parse(response.text);
+        };
+        
+        const App = () => {
+            const [apiKey, setApiKey] = useState(() => localStorage.getItem('geminiApiKey'));
+            const [clients, setClients] = useState(() => {
+                try {
+                    const savedClients = localStorage.getItem('clients');
+                    return savedClients ? JSON.parse(savedClients) : [];
+                } catch (error) {
+                    console.error("Error parsing clients from localStorage", error);
+                    return [];
+                }
+            });
+
+            const [selectedClientId, setSelectedClientId] = useState(() => {
+                try {
+                    const savedId = localStorage.getItem('selectedClientId');
+                    const savedClients = localStorage.getItem('clients');
+                    if (savedId && savedClients) {
+                        const parsedClients = JSON.parse(savedClients);
+                        if (parsedClients.some(c => c.id === savedId)) {
+                            return savedId;
+                        }
+                    }
+                    if (savedClients && JSON.parse(savedClients).length > 0) {
+                        return JSON.parse(savedClients)[0].id;
+                    }
+                    return null;
+                } catch(error) {
+                    console.error("Error setting selected client ID", error);
+                    return null;
+                }
+            });
+
+            useEffect(() => {
+                try {
+                    localStorage.setItem('clients', JSON.stringify(clients));
+                } catch (error) {
+                    console.error("Error saving clients to localStorage", error);
+                }
+            }, [clients]);
+
+            useEffect(() => {
+                if (selectedClientId) {
+                    localStorage.setItem('selectedClientId', selectedClientId);
+                } else if (clients.length > 0 && !selectedClientId) {
+                    setSelectedClientId(clients[0].id);
+                } else if (clients.length === 0) {
+                    setSelectedClientId(null);
+                }
+            }, [selectedClientId, clients]);
+
+            const handleApiKeySubmit = (key) => {
+                localStorage.setItem('geminiApiKey', key);
+                setApiKey(key);
+            };
+
+            const handleAddClient = (newClientData) => {
+                const newClient = {
+                    id: `client_${new Date().getTime()}`,
+                    ...newClientData,
+                    programDuration: parseInt(newClientData.programDuration, 10),
+                    weeklyData: newClientData.startingWeight ? [{
+                        week: 1,
+                        weight: parseFloat(newClientData.startingWeight),
+                        calories: parseInt(newClientData.startingCalories),
+                        protein: parseInt(newClientData.startingProtein),
+                        steps: null, sleep: null, energy: null, hunger: null, stress: null, performance: null
+                    }] : []
+                };
+                setClients(prev => [...prev, newClient]);
+                setSelectedClientId(newClient.id);
+            };
+
+            const handleUpdateClient = (updatedClient) => {
+                setClients(prev => prev.map(c => c.id === updatedClient.id ? updatedClient : c));
+            };
+            
+            const handleDeleteClient = (clientId) => {
+                setClients(prev => prev.filter(c => c.id !== clientId));
+            };
+
+            const handleAddWeeklyData = (newData) => {
+                setClients(prev => prev.map(c => c.id === selectedClientId ? { ...c, weeklyData: [...c.weeklyData, newData] } : c));
+            };
+
+            const handleLogMissedCheckin = () => {
+                const client = clients.find(c => c.id === selectedClientId);
+                if (!client) return;
+                const newWeek = client.weeklyData.length + 1;
+                const missedData = { week: newWeek, weight: null, calories: null, protein: null, steps: null, sleep: null, energy: null, hunger: null, stress: null, performance: null };
+                handleAddWeeklyData(missedData);
+            };
+
+            const handleExportData = () => {
+                const dataStr = JSON.stringify({ clients, selectedClientId }, null, 2);
+                const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
+                const exportFileDefaultName = 'coachs_eye_backup.json';
+                const linkElement = document.createElement('a');
+                linkElement.setAttribute('href', dataUri);
+                linkElement.setAttribute('download', exportFileDefaultName);
+                linkElement.click();
+            };
+
+            const handleImportData = () => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = '.json';
+                input.onchange = e => {
+                    const file = e.target.files[0];
+                    const reader = new FileReader();
+                    reader.onload = readerEvent => {
+                        try {
+                            const content = JSON.parse(readerEvent.target.result);
+                            if (content.clients && Array.isArray(content.clients)) {
+                                setClients(content.clients);
+                                setSelectedClientId(content.selectedClientId || (content.clients.length > 0 ? content.clients[0].id : null));
+                            } else {
+                                alert('Invalid backup file format.');
+                            }
+                        } catch (error) {
+                             alert('Error reading backup file. Make sure it is a valid JSON file.');
+                        }
+                    };
+                    reader.readAsText(file);
+                };
+                input.click();
+            };
+
+            if (!apiKey) {
+                return e(ApiKeyEntry, { onApiKeySubmit: handleApiKeySubmit });
+            }
+
+            const selectedClient = clients.find(c => c.id === selectedClientId);
+
+            return e('div', { className: 'flex flex-col sm:flex-row h-screen font-sans' },
+                e('aside', { className: 'w-full sm:w-64 md:w-72 flex-shrink-0' },
+                    e(ClientList, { clients, selectedClientId, onSelectClient: setSelectedClientId, onAddClient: handleAddClient, onImportData: handleImportData, onExportData: handleExportData })
+                ),
+                e('main', { className: 'flex-grow p-4 sm:p-8 overflow-y-auto' },
+                    selectedClient ?
+                        e(ClientDashboard, {
+                            key: selectedClient.id, 
+                            client: selectedClient,
+                            onUpdateClient: handleUpdateClient,
+                            onDeleteClient: handleDeleteClient,
+                            onAddWeeklyData: handleAddWeeklyData,
+                            onLogMissedCheckin,
+                            apiKey
+                        }) :
+                        e('div', { className: 'flex items-center justify-center h-full' },
+                            e('div', { className: 'text-center' },
+                                e(Icon, { name: 'logo', className: 'w-24 h-24 mx-auto text-navy-800' }),
+                                e('h2', { className: 'mt-6 text-xl font-semibold text-navy-300' }, "Welcome to Coach's Eye"),
+                                e('p', { className: 'mt-2 text-navy-400' }, clients.length > 0 ? "Select a client to get started." : "Add your first client to begin.")
+                            )
+                        )
+                )
+            );
+        };
+        
+        const root = ReactDOM.createRoot(rootElement);
+        root.render(e(App));
+      } catch (error) {
+         if (rootElement) {
+            rootElement.innerHTML = `
+                <div class="bg-red-900 border border-red-700 p-6 rounded-lg max-w-4xl mx-auto">
+                    <h1 class="text-2xl font-bold mb-4">An Unexpected Error Occurred</h1>
+                    <p class="mb-2">The application could not start. Please copy this entire message and send it for assistance.</p>
+                    <pre class="bg-red-950 p-4 rounded text-sm whitespace-pre-wrap break-all"><strong>Error:</strong> ${error.message}\n<strong>Stack:</strong> ${error.stack || 'Not available'}</pre>
+                </div>
+            `;
+        }
+      }
+    </script>
+  </body>
+</html>
+

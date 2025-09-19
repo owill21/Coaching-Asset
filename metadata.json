@@ -1,0 +1,6 @@
+
+{
+  "name": "Coach's Eye - AI Fitness Assistant",
+  "description": "An AI-powered dashboard for fitness coaches to analyze client data, get automated recommendations, and generate weekly check-in summaries using Gemini. It helps streamline the coaching process, saving time and allowing coaches to scale their business effectively.",
+  "requestFramePermissions": []
+}
